@@ -8,16 +8,35 @@
     android:elevation="40dp"
     android:focusable="true">
 
-    <TextView
-        android:id="@+id/splashWord"
+    <mv.ahusan.einthusantv.PosterWallView
+        android:id="@+id/splashWall"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:alpha="0" />
+
+    <LinearLayout
+        android:id="@+id/splashLock"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
-        android:alpha="0"
-        android:fontFamily="sans-serif-condensed"
-        android:letterSpacing="0.06"
-        android:shadowColor="#99E53935"
-        android:shadowRadius="28"
-        android:textSize="84sp"
-        android:textStyle="bold" />
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <mv.ahusan.einthusantv.RingPlayView
+            android:id="@+id/splashIcon"
+            android:layout_width="88dp"
+            android:layout_height="88dp"
+            android:scaleX="0"
+            android:scaleY="0" />
+
+        <TextView
+            android:id="@+id/splashWord"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="22dp"
+            android:fontFamily="@font/anton"
+            android:includeFontPadding="false"
+            android:letterSpacing="0.05"
+            android:textSize="88sp" />
+    </LinearLayout>
 </FrameLayout>

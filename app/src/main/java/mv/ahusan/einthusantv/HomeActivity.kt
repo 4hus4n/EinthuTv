@@ -33,7 +33,7 @@ class HomeActivity : Activity() {
         private var updateCheckedThisRun = false
         // Splash plays once per app start
         private var splashPlayed = false
-        private const val SPLASH_MIN_MS = 1800L
+        private const val SPLASH_MIN_MS = 2800L
         private const val SPLASH_MAX_MS = 9000L
         private const val SLIDE_MS = 6000L
         private const val PAUSE_AFTER_KEY_MS = 8000L
@@ -243,21 +243,67 @@ class HomeActivity : Activity() {
         splash.requestFocus()
         splashStart = SystemClock.uptimeMillis()
 
-        // Wordmark: EINTHU in red, TV in white
+        val wall = findViewById<PosterWallView>(R.id.splashWall)
+        val lock = findViewById<View>(R.id.splashLock)
+        val icon = findViewById<RingPlayView>(R.id.splashIcon)
         val word = findViewById<TextView>(R.id.splashWord)
+
+        // Wordmark: EINTHU in red, TV in white (Anton)
         val text = android.text.SpannableString("EINTHUTV")
         text.setSpan(android.text.style.ForegroundColorSpan(getColor(R.color.accent)), 0, 6, 0)
         text.setSpan(android.text.style.ForegroundColorSpan(0xFFFFFFFF.toInt()), 6, 8, 0)
         word.text = text
 
-        // Fade in while slowly growing
-        word.scaleX = 0.82f; word.scaleY = 0.82f
-        word.animate().alpha(1f).setDuration(500).start()
-        word.animate().scaleX(1f).scaleY(1f).setDuration(1800)
-            .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+        // 1. Poster wall fades in and drifts
+        wall.start()
+        wall.animate().alpha(0.55f).setDuration(1200).start()
+
+        lock.post {
+            // Start with the icon in the middle of the screen and the name hidden
+            val shift = lock.width / 2f - icon.width / 2f
+            icon.translationX = shift
+            word.clipBounds = android.graphics.Rect(0, 0, 0, word.height)
+
+            // 2. Icon pops in
+            icon.animate().scaleX(1f).scaleY(1f).setStartDelay(150).setDuration(450)
+                .setInterpolator(android.view.animation.OvershootInterpolator(2.2f)).start()
+
+            // 3. Ring draws itself around the play button
+            android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+                startDelay = 450; duration = 600
+                interpolator = android.view.animation.DecelerateInterpolator()
+                addUpdateListener { icon.ringProgress = it.animatedValue as Float }
+                start()
+            }
+
+            // 4. Icon slides to the left…
+            android.animation.ObjectAnimator.ofFloat(icon, View.TRANSLATION_X, shift, 0f).apply {
+                startDelay = 1150; duration = 600
+                interpolator = android.view.animation.PathInterpolator(0.6f, 0f, 0.2f, 1f)
+                start()
+            }
+
+            // 5. …and the name wipes in beside it
+            android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+                startDelay = 1650; duration = 700
+                interpolator = android.view.animation.PathInterpolator(0.4f, 0f, 0.2f, 1f)
+                addUpdateListener {
+                    val p = it.animatedValue as Float
+                    word.clipBounds = android.graphics.Rect(0, 0, (word.width * p).toInt(), word.height)
+                }
+                doOnEnd { word.clipBounds = null }
+                start()
+            }
+        }
 
         // Never longer than SPLASH_MAX_MS, even if the internet is slow
         splash.postDelayed({ hideSplash() }, SPLASH_MAX_MS)
+    }
+
+    private fun android.animation.ValueAnimator.doOnEnd(block: () -> Unit) {
+        addListener(object : android.animation.AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: android.animation.Animator) = block()
+        })
     }
 
     private fun hideSplash() {
@@ -268,11 +314,12 @@ class HomeActivity : Activity() {
         if (signInBusy && SystemClock.uptimeMillis() - splashStart < SPLASH_MAX_MS) return
         splashHiding = true
         // Zoom towards the viewer and fade into Home
-        val word = findViewById<View>(R.id.splashWord)
-        word.animate().scaleX(2.2f).scaleY(2.2f).alpha(0f).setDuration(450)
+        val lock = findViewById<View>(R.id.splashLock)
+        lock.animate().scaleX(2.2f).scaleY(2.2f).alpha(0f).setDuration(450)
             .setInterpolator(android.view.animation.AccelerateInterpolator()).start()
         splash.animate().alpha(0f).setStartDelay(150).setDuration(400).withEndAction {
             splash.visibility = View.GONE
+            findViewById<PosterWallView>(R.id.splashWall).stop()
             btnPlay.requestFocus()
             maybePromptLogin()
         }.start()
