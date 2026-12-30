@@ -101,7 +101,7 @@
 
   function badges(m) {
     return el('span', { class: 'badges' }, [
-      el('span', { class: 'badge', text: 'HD' }),
+      el('span', { class: m.uhd ? 'badge badge-4k' : 'badge', text: m.uhd ? '4K' : 'HD' }),
       m.subs ? el('span', { class: 'badge', text: 'CC' }) : null
     ]);
   }
@@ -471,6 +471,14 @@
     var w = document.getElementById('sheetWatch');
     w.href = m.url;
     w.textContent = '▶  Watch in ' + cap(langOf(m));
+    // Ultra HD: Einthusan's own uhd=true page (needs an Einthusan sign-in; some movies' 4K may not work yet)
+    var u = document.getElementById('sheetUhd');
+    u.hidden = !m.uhd;
+    if (m.uhd) {
+      var link = new URL(m.url);
+      link.searchParams.set('uhd', 'true');
+      u.href = link.toString();
+    }
     sheet.hidden = false;
     document.body.style.overflow = 'hidden';
     w.focus();
@@ -523,6 +531,7 @@
 
   sheet.addEventListener('click', function (e) { if (e.target.closest('[data-close]')) closeSheet(); });
   document.getElementById('sheetWatch').addEventListener('click', function () { setTimeout(closeSheet, 300); });
+  document.getElementById('sheetUhd').addEventListener('click', function () { setTimeout(closeSheet, 300); });
 
   // ---------- Remote / arrow-key navigation (TV browsers) ----------
 

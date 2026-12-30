@@ -127,6 +127,10 @@ img { display: block; }
 .btn-primary { background: #fff; color: #000; }
 .btn-primary:hover { background: #e9e9e9; }
 .btn-outline { background: rgba(255, 255, 255, .06); color: #fff; border: 1px solid rgba(255, 255, 255, .5); }
+.btn-4k { background: linear-gradient(90deg, #6a3df0, #b13cf0); color: #fff; }
+.btn-4k:hover { filter: brightness(1.1); }
+.btn[hidden] { display: none; }
+.badge-4k { background: linear-gradient(90deg, #6a3df0, #b13cf0); border-color: transparent !important; color: #fff !important; }
 .btn-outline:hover { border-color: #fff; background: rgba(255, 255, 255, .12); }
 .hero-poster {
   flex: none; width: 210px; aspect-ratio: 2 / 3; border-radius: 10px;
