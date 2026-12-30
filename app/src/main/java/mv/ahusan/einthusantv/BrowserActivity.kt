@@ -198,9 +198,26 @@ class BrowserActivity : Activity() {
                 seekTo: function(s){ var v = cur || main(); if (v) { try { v.currentTime = s; } catch(e) {} } },
                 hold: function(on){ held = !!on; if (!held) { kicks = 0; } },
                 qualities: function(){
+                  // Einthusan's real quality switch: a link that adds uhd=true (Ultra HD, up to 4K)
+                  var onUhd = /[?&]uhd=true/.test(location.search);
+                  if (onUhd || document.querySelector('a[href*="uhd=true"]')) {
+                    return JSON.stringify([{i: -1, label: 'Standard', active: !onUhd}, {i: -2, label: 'Ultra HD (4K)', active: onUhd}]);
+                  }
                   return JSON.stringify(scanQualities().map(function(e, i){ return {i: i, label: textOf(e), active: isActive(e)}; }));
                 },
+                uhdBroken: function(){
+                  if (!/[?&]uhd=true/.test(location.search)) return false;
+                  var v = main();
+                  if (v && (v.currentSrc || v.src)) return false;
+                  return /servers just stopped working|something unexpectedly went wrong/i.test(document.body ? document.body.innerText : '');
+                },
                 pickQuality: function(i){
+                  if (i < 0) {
+                    var u = new URL(location.href);
+                    if (i === -2) u.searchParams.set('uhd', 'true'); else u.searchParams.delete('uhd');
+                    location.href = u.toString();
+                    return true;
+                  }
                   var e = qlist[i];
                   if (!e) return false;
                   if (e.tagName === 'OPTION') {
@@ -244,6 +261,7 @@ class BrowserActivity : Activity() {
     // Quality choice
     private data class Quality(val index: Int, val label: String, val active: Boolean)
     private var qualityDone = false
+    private val uhdFailed = mutableSetOf<String>()
     private var qualityScan = 0
     private var okLongInTheater = false
 
@@ -411,6 +429,7 @@ class BrowserActivity : Activity() {
                     webView.evaluateJavascript(THEATER_JS, null)
                     // First visit: offer the site's qualities. After a choice (which may reload the page): just play.
                     if (qualityDone) holdPlayback(false) else scanQualities()
+                    if (url?.contains("uhd=true") == true) checkUhd(url)
                     if (loading) {
                         loadStatus.text = getString(R.string.load_starting)
                         if (loadTitle.text.isNullOrBlank()) loadTitle.text = cleanTitle(view.title)
@@ -605,7 +624,26 @@ class BrowserActivity : Activity() {
         }
     }
 
-    private fun onQualitiesFound(list: List<Quality>) {
+    /** Some movies' Ultra HD page only shows the site's error. Then go back to Standard. */
+    private fun checkUhd(url: String, attempt: Int = 0) {
+        pollHandler.postDelayed({
+            if (isFinishing || webView.url != url) return@postDelayed
+            webView.evaluateJavascript("window.__tv ? window.__tv.uhdBroken() : false") { r ->
+                if (r == "true") {
+                    uhdFailed.add(movieKey(url))
+                    toast(getString(R.string.quality_uhd_broken))
+                    webView.loadUrl(url.replace(Regex("[?&]uhd=true"), "").let { if (!it.contains("?") && it.contains("&")) it.replaceFirst("&", "?") else it })
+                } else if (attempt < 6) checkUhd(url, attempt + 1)
+            }
+        }, 1500)
+    }
+
+    private fun movieKey(url: String?) = Regex("/movie/watch/([^/?]+)").find(url ?: "")?.groupValues?.get(1) ?: ""
+
+    private fun onQualitiesFound(all: List<Quality>) {
+        // Ultra HD already failed for this movie: don't offer or auto-pick it again
+        val list = if (movieKey(webView.url) in uhdFailed) all.filter { it.index != -2 } else all
+        if (list.size < 2) { pickQuality(list.firstOrNull { it.active } ?: list.first(), remember = false); return }
         val pref = getSharedPreferences("einthutv", MODE_PRIVATE).getString("quality_pref", null)
         val match = list.firstOrNull { pref != null && it.label.equals(pref, ignoreCase = true) }
         if (match != null || !loading) {
@@ -640,8 +678,9 @@ class BrowserActivity : Activity() {
 
     /** While watching: MENU or holding OK opens the quality list. Switching keeps your place. */
     private fun showQualityDialog() {
-        readQualities { list ->
+        readQualities { all ->
             if (isFinishing) return@readQualities
+            val list = if (movieKey(webView.url) in uhdFailed) all.filter { it.index != -2 } else all
             if (list.size < 2) { toast(getString(R.string.quality_only_one)); return@readQualities }
             val labels = list.map { if (it.active) "${it.label}   ✓" else it.label }.toTypedArray()
             android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
