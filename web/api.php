@@ -41,6 +41,63 @@ if (!in_array($lang, $LANGS, true)) fail('Unknown language');
 // ---------- Diagnostics: what a signed-out einthusan.tv page contains ----------
 // api.php?action=pageinfo  (fixed URLs only; used to tune the TV app's sign-in check)
 
+// api.php?action=watchinfo&title=Cosmic%20Samson&lang=malayalam
+// Finds a movie by title in this year's list and reports what its watch page holds about quality (4K/UHD).
+if (($_GET['action'] ?? '') === 'watchinfo') {
+    $title = mb_strtolower(trim((string)($_GET['title'] ?? '')));
+    if (mb_strlen($title) < 2 || mb_strlen($title) > 60) fail('Give title=');
+    $found = null;
+    $years = [(int)date('Y'), (int)date('Y') - 1];
+    foreach ($years as $y) {
+        $urls = [];
+        for ($p = 1; $p <= 8; $p++) $urls[] = pageUrl(['find' => 'Year', 'lang' => $lang, 'year' => $y], $p);
+        foreach (fetchAll($urls) as $html) {
+            if (!$html) continue;
+            foreach (parseMovies($html) as $m) {
+                if (str_contains(mb_strtolower($m['title']), $title)) { $found = $m; break 3; }
+            }
+        }
+    }
+    if (!$found) fail('Movie not found in ' . implode('/', $years) . ' list');
+
+    $ch = curl_init($found['url']);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 5,
+        CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_TIMEOUT => 20, CURLOPT_ENCODING => '', CURLOPT_USERAGENT => UA]);
+    $html = (string)curl_exec($ch);
+    $info = ['movie' => $found['title'], 'url' => $found['url'], 'code' => curl_getinfo($ch, CURLINFO_HTTP_CODE),
+             'finalUrl' => curl_getinfo($ch, CURLINFO_EFFECTIVE_URL), 'bytes' => strlen($html)];
+    curl_close($ch);
+
+    // Text around every mention of quality words
+    $info['mentions'] = [];
+    if (preg_match_all('/uhd|4k|ultra|quality|2160|1080|720p|480p|m3u8|\.mp4|data-[a-z-]*src/i', $html, $mm, PREG_OFFSET_CAPTURE)) {
+        $last = -1000;
+        foreach ($mm[0] as [$word, $pos]) {
+            if ($pos - $last < 200) continue;
+            $last = $pos;
+            $info['mentions'][] = clean(mb_strcut($html, max(0, $pos - 180), 420));
+            if (count($info['mentions']) >= 30) break;
+        }
+    }
+    // Elements whose attributes mention quality, and elements whose text is a quality label
+    [$doc, $xp] = loadDoc($html);
+    $info['attrs'] = [];
+    foreach ($xp->query('//*[@*[contains(translate(., "UHDKQ", "uhdkq"), "uhd") or contains(translate(., "UHDKQ", "uhdkq"), "4k") or contains(translate(., "UHDKQ", "uhdkq"), "quality")]]') as $e) {
+        if (count($info['attrs']) >= 30) break;
+        $info['attrs'][] = mb_substr($doc->saveHTML($e), 0, 400);
+    }
+    $info['labels'] = [];
+    foreach ($xp->query('//*[normalize-space(text())]') as $e) {
+        $t = clean($e->textContent);
+        if (mb_strlen($t) > 30 || !preg_match('/\b(4k|uhd|hd|sd|ultra|1080p?|720p?|2160p?|quality|surround|5\.1)\b/i', $t)) continue;
+        if (count($info['labels']) >= 30) break;
+        $info['labels'][] = mb_substr($doc->saveHTML($e->parentNode instanceof DOMElement ? $e->parentNode : $e), 0, 400);
+    }
+    $info['scripts'] = [];
+    foreach ($xp->query('//script[@src]') as $sc) $info['scripts'][] = $sc->getAttribute('src');
+    out($info);
+}
+
 if (($_GET['action'] ?? '') === 'pageinfo') {
     $pages = [SITE . '/', SITE . '/account/', SITE . '/login/'];
     $report = [];
