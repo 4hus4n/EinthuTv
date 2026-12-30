@@ -213,6 +213,7 @@ class HomeActivity : Activity() {
         for (p in 1..pages) {
             loader.load(Nav.withPage(url, p)) { movies ->
                 val fresh = movies.filter { seen.add(it.url) }
+                SplashPosters.offer(this, fresh)
                 fresh.forEach { m -> strip.addView(Nav.movieCard(this, strip, m, lang)) }
                 if (fresh.isNotEmpty()) hideSplash()
                 if (feedsHero) addSlides(fresh)
@@ -254,9 +255,10 @@ class HomeActivity : Activity() {
         text.setSpan(android.text.style.ForegroundColorSpan(0xFFFFFFFF.toInt()), 6, 8, 0)
         word.text = text
 
-        // 1. Poster wall fades in and drifts
+        // 1. Poster wall (real posters saved from last time) fades in and drifts
+        SplashPosters.load(this) { if (it.isNotEmpty()) wall.setPosters(it) }
         wall.start()
-        wall.animate().alpha(0.55f).setDuration(1200).start()
+        wall.animate().alpha(0.45f).setDuration(1200).start()
 
         lock.post {
             // Start with the icon in the middle of the screen and the name hidden

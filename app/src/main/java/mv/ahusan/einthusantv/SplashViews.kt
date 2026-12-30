@@ -2,7 +2,10 @@ package mv.ahusan.einthusantv
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
@@ -13,7 +16,7 @@ import android.util.AttributeSet
 import android.view.View
 import android.view.animation.LinearInterpolator
 
-/** Splash background: a dim, tilted wall of poster shapes that slowly drifts, darker at the edges. */
+/** Splash background: a dim, tilted wall of real movie posters (or poster shapes before any are saved) that slowly drifts, darker at the edges. */
 class PosterWallView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = null) : View(ctx, attrs) {
 
     private val hues = intArrayOf(
@@ -26,6 +29,17 @@ class PosterWallView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet
     private var drift = 0f
     private val shaders = HashMap<Int, Shader>()
     private var animator: ValueAnimator? = null
+
+    private var posters: List<Bitmap> = emptyList()
+    private val posterShaders = HashMap<Int, BitmapShader>()
+    private val m = Matrix()
+
+    /** Real poster thumbnails saved from the last visit. Empty = coloured shapes. */
+    fun setPosters(list: List<Bitmap>) {
+        posters = list
+        posterShaders.clear()
+        invalidate()
+    }
 
     fun start() {
         animator?.cancel()
@@ -68,6 +82,21 @@ class PosterWallView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet
             val i = r * cols + col
             val x = col * (tw + gap); val y = r * (th + gap)
             rect.set(x, y, x + tw, y + th)
+            if (posters.isNotEmpty()) {
+                // Spread the posters so neighbours differ, then fit each one to its tile (center-crop)
+                val pi = (i * 7 + r * 5) % posters.size
+                val bmp = posters[pi]
+                val sh = posterShaders.getOrPut(pi) { BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }
+                val sc = maxOf(tw / bmp.width, th / bmp.height)
+                m.setScale(sc, sc)
+                m.postTranslate((tw - bmp.width * sc) / 2f, (th - bmp.height * sc) / 2f)
+                sh.setLocalMatrix(m)
+                tile.shader = sh
+                c.save(); c.translate(x, y); rect.offsetTo(0f, 0f)
+                c.drawRoundRect(rect, radius, radius, tile)
+                c.restore()
+                continue
+            }
             tile.shader = shaders.getOrPut(i) {
                 val a = hues[(i * 7 + (i shr 2)) % hues.size]
                 val b = hues[(i * 3 + 1) % hues.size]
