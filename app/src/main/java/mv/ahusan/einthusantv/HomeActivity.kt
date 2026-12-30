@@ -29,6 +29,8 @@ class HomeActivity : Activity() {
     companion object {
         // Asked once per app start; "Skip for now" stops it until the app is reopened
         private var loginAskedThisRun = false
+        // Update check on open: once per app start
+        private var updateCheckedThisRun = false
         // Splash plays once per app start
         private var splashPlayed = false
         private const val SPLASH_MIN_MS = 1800L
@@ -144,6 +146,7 @@ class HomeActivity : Activity() {
             splash.visibility = View.GONE
         }
         startupSignIn()
+        checkUpdateOnOpen()
     }
 
     override fun onResume() {
@@ -422,8 +425,40 @@ class HomeActivity : Activity() {
         if (splash.visibility == View.VISIBLE) hideSplash() else maybePromptLogin()
     }
 
+    private var loginDialogOpen = false
+    private var pendingUpdate: Updater.Release? = null
+
+    /** Quietly checks GitHub once per app start; asks only if there is a newer version. */
+    private fun checkUpdateOnOpen() {
+        if (updateCheckedThisRun) return
+        updateCheckedThisRun = true
+        Updater.check { release, _ ->
+            if (isFinishing || isDestroyed || release == null) return@check
+            if (release.code <= Updater.installedCode(this)) return@check
+            pendingUpdate = release
+            maybeOfferUpdate()
+        }
+    }
+
+    /** Shows the update popup once nothing else (splash, sign-in) is in the way. */
+    private fun maybeOfferUpdate() {
+        val r = pendingUpdate ?: return
+        if (splash.visibility == View.VISIBLE || loginDialogOpen || needLogin || signInBusy) return
+        pendingUpdate = null
+        offerUpdate(r)
+    }
+
+    private fun offerUpdate(release: Updater.Release) {
+        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle(R.string.update_available)
+            .setMessage(getString(R.string.update_message, release.tag, Updater.installedName(this)))
+            .setPositiveButton(R.string.update_now) { _, _ -> downloadUpdate(release) }
+            .setNegativeButton(R.string.update_later, null)
+            .show()
+    }
+
     private fun maybePromptLogin() {
-        if (!needLogin || signInBusy) return
+        if (!needLogin || signInBusy) { maybeOfferUpdate(); return }
         needLogin = false
         showLoginDialog(loginMessage)
         loginMessage = null
@@ -446,6 +481,8 @@ class HomeActivity : Activity() {
         if (saved != null) pass.setText(saved.password)
 
         val dialog = Dialog(this, android.R.style.Theme_Material_Dialog_NoActionBar)
+        loginDialogOpen = true
+        dialog.setOnDismissListener { loginDialogOpen = false; maybeOfferUpdate() }
         dialog.setContentView(view)
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
         dialog.window?.setLayout(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -521,12 +558,7 @@ class HomeActivity : Activity() {
                 release == null -> dialog(getString(R.string.update_title), getString(R.string.update_failed, error ?: ""))
                 release.code <= mine -> dialog(getString(R.string.update_title),
                     getString(R.string.update_latest, Updater.installedName(this)))
-                else -> AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                    .setTitle(R.string.update_available)
-                    .setMessage(getString(R.string.update_message, release.tag, Updater.installedName(this)))
-                    .setPositiveButton(R.string.update_now) { _, _ -> downloadUpdate(release) }
-                    .setNegativeButton(R.string.update_later, null)
-                    .show()
+                else -> offerUpdate(release)
             }
         }
     }
