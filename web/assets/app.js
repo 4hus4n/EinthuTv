@@ -464,7 +464,9 @@
   var sheet = document.getElementById('sheet');
   var lastFocus = null;
 
+  var currentMovie = null;
   function openSheet(m) {
+    currentMovie = m;
     lastFocus = document.activeElement;
     var img = document.getElementById('sheetPoster');
     img.hidden = !(m.poster && !/default-img/.test(m.poster));
@@ -545,8 +547,17 @@
     var a = e.target.closest('a[href]');
     if (!a || !/^https:\/\/([a-z0-9-]+\.)?einthusan\.tv\//i.test(a.href)) return false;
     e.preventDefault();
+    // The page leaves for Einthusan's watch page: remember the card to reopen it on Back
+    if (currentMovie) save('reopen', JSON.stringify({ m: currentMovie, t: Date.now() }));
     window.parent.postMessage({ type: 'einthutv-watch', url: a.href }, SHELL_PARENT);
     return true;
+  }
+  if (SHELL) {
+    try {
+      var back = JSON.parse(load('reopen', 'null'));
+      localStorage.removeItem('einthutv.reopen');
+      if (back && back.m && Date.now() - back.t < 6 * 3600 * 1000) setTimeout(function () { openSheet(back.m); }, 50);
+    } catch (e) {}
   }
   document.addEventListener('click', function (e) {
     if (e.target.closest('#sheetWatch, #sheetUhd, .lang-btn')) shellWatch(e);
@@ -557,7 +568,11 @@
 
   sheet.addEventListener('click', function (e) { if (e.target.closest('[data-close]')) closeSheet(); });
   // Back from Einthusan: the browser may restore this page as it was, with the card still open
-  window.addEventListener('pageshow', function (e) { if (e.persisted) closeSheet(); });
+  window.addEventListener('pageshow', function (e) {
+    if (!e.persisted) return;
+    if (SHELL) { try { localStorage.removeItem('einthutv.reopen'); } catch (x) {} }   // page came back as it was, card included
+    else closeSheet();
+  });
   // Leaving for Einthusan: close the card. In app mode it stays open behind the movie.
   document.getElementById('sheetWatch').addEventListener('click', function () { if (!SHELL) setTimeout(closeSheet, 300); });
   document.getElementById('sheetUhd').addEventListener('click', function () { if (!SHELL) setTimeout(closeSheet, 300); });

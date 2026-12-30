@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         EinthuTv – app mode + video-only player on iPhone
 // @description  Turns einthusan.tv into the EinthuTv app in Safari: your EinthuTv site full screen, and Watch opens Einthusan's own watch page over it, video-only. Same player, same ads: short videos (trailers/ads) are left alone.
-// @version      2.0
+// @version      2.1
 // @match        https://einthusan.tv/*
 // @match        https://*.einthusan.tv/*
 // @run-at       document-start
@@ -70,10 +70,11 @@
     }
     if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
 
+    // Einthusan's watch page won't load inside a frame, so it opens as the page itself (same tab).
+    // Back on it returns here and EinthuTv reopens the movie's card.
     function openWatch(url) {
-      closeWatch(true);
-      watch = frame('__etvwatch', url);
-      history.pushState({ etvWatch: 1 }, '');           // the Back swipe closes the movie
+      try { sessionStorage.setItem('einthutv.inapp', '1'); } catch (e) {}
+      location.href = url;
     }
     function closeWatch(silent) {
       if (!watch) return;
@@ -125,6 +126,7 @@
   // =====================================================================
   if (!/\/movie\/watch\//.test(location.pathname)) return;
   var IN_APP = !TOP;   // opened by app mode, over EinthuTv
+  try { if (sessionStorage.getItem('einthutv.inapp') === '1') IN_APP = true; } catch (e) {}
 
   var css =
     '.__etvfull{position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;' +
@@ -145,7 +147,7 @@
 
   function goBack() {
     exit();
-    if (IN_APP) window.parent.postMessage({ type: 'einthutv-close' }, SITE);
+    if (!TOP) window.parent.postMessage({ type: 'einthutv-close' }, SITE);
     else history.back();
   }
 
