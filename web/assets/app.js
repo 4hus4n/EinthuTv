@@ -409,6 +409,9 @@
     section('Search & more', [
       { label: 'Search / Cast on Einthusan', href: 'https://einthusan.tv/movie/browse/?lang=' + lang, ext: true }
     ]);
+    if (!SHELL) section('iPhone app mode', [
+      { label: '📱 Open app mode (needs the EinthuTv Safari script)', href: appModeUrl(), ext: true }
+    ]);
   }
 
   // ---------- Search (all languages) ----------
@@ -513,7 +516,7 @@
       }
       j.versions.forEach(function (v) {
         box.appendChild(el('a', { class: 'lang-btn', href: v.url,
-          title: v.title, onclick: function () { setTimeout(closeSheet, 300); } }, [
+          title: v.title, onclick: function () { if (!SHELL) setTimeout(closeSheet, 300); } }, [
           '▶ ' + cap(v.lang),
           v.title && v.title.toLowerCase() !== m.title.toLowerCase() ? el('small', { text: v.title }) : null
         ]));
@@ -532,11 +535,32 @@
     if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
   }
 
+  // ---------- iPhone app mode ----------
+  // With the EinthuTv Safari script, einthusan.tv shows this site full screen (?shell=1).
+  // Watch then asks that page to open Einthusan's own watch page over us; the card stays underneath.
+  var SHELL = /[?&]shell=1/.test(location.search) && window.top !== window;
+  var SHELL_PARENT = 'https://einthusan.tv';
+  function shellWatch(e) {
+    if (!SHELL) return false;
+    var a = e.target.closest('a[href]');
+    if (!a || !/^https:\/\/([a-z0-9-]+\.)?einthusan\.tv\//i.test(a.href)) return false;
+    e.preventDefault();
+    window.parent.postMessage({ type: 'einthutv-watch', url: a.href }, SHELL_PARENT);
+    return true;
+  }
+  document.addEventListener('click', function (e) {
+    if (e.target.closest('#sheetWatch, #sheetUhd, .lang-btn')) shellWatch(e);
+  }, true);
+  function appModeUrl() {
+    return 'https://einthusan.tv/intro/#einthutv=' + encodeURIComponent(location.origin + location.pathname);
+  }
+
   sheet.addEventListener('click', function (e) { if (e.target.closest('[data-close]')) closeSheet(); });
   // Back from Einthusan: the browser may restore this page as it was, with the card still open
   window.addEventListener('pageshow', function (e) { if (e.persisted) closeSheet(); });
-  document.getElementById('sheetWatch').addEventListener('click', function () { setTimeout(closeSheet, 300); });
-  document.getElementById('sheetUhd').addEventListener('click', function () { setTimeout(closeSheet, 300); });
+  // Leaving for Einthusan: close the card. In app mode it stays open behind the movie.
+  document.getElementById('sheetWatch').addEventListener('click', function () { if (!SHELL) setTimeout(closeSheet, 300); });
+  document.getElementById('sheetUhd').addEventListener('click', function () { if (!SHELL) setTimeout(closeSheet, 300); });
 
   // ---------- Remote / arrow-key navigation (TV browsers) ----------
 
