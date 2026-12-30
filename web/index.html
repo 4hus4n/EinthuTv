@@ -15,9 +15,20 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="EinthuTv">
   <meta name="application-name" content="EinthuTv">
-  <link rel="stylesheet" href="assets/app.css?v=7">
+  <link rel="stylesheet" href="assets/app.css?v=8">
 </head>
 <body>
+  <!-- Splash: poster wall + ring play icon + EINTHUTV -->
+  <div id="splash" class="splash" aria-hidden="true">
+    <div class="splash-wall" id="splashWall"></div>
+    <div class="splash-lock" id="splashLock">
+      <svg class="splash-icon" id="splashIcon" viewBox="0 0 72 72">
+        <circle class="splash-ring" cx="36" cy="36" r="34" pathLength="100" transform="rotate(-90 36 36)"/>
+        <path class="splash-play" d="M29 22v28l22-14z"/>
+      </svg>
+      <div class="splash-word" id="splashWord">EINTHU<span>TV</span></div>
+    </div>
+  </div>
   <header class="topbar">
     <a class="logo" href="#/">EINTHU<span>TV</span></a>
     <nav class="tabs" aria-label="Main">
@@ -55,6 +66,6 @@
     </div>
   </div>
 
-  <script src="assets/app.js?v=7"></script>
+  <script src="assets/app.js?v=8"></script>
 </body>
 </html>

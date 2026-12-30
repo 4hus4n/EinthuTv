@@ -334,3 +334,61 @@ img { display: block; }
   .tabs a { padding: 8px 7px; }
   .tabs a.on::after { left: 7px; right: 7px; }
 }
+
+/* ---------- Splash ---------- */
+@font-face { font-family: "Anton"; src: url("anton.ttf") format("truetype"); font-display: block; }
+.splash {
+  position: fixed; inset: 0; z-index: 1000; background: #000; overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+  transition: opacity .5s ease;
+}
+.splash.out { opacity: 0; pointer-events: none; }
+.splash-wall {
+  position: absolute; left: -30%; top: -60%; width: 160%; height: 220%;
+  display: grid; grid-template-columns: repeat(12, 1fr); gap: .8vw; align-content: start;
+  transform: rotate(-10deg); opacity: 0;
+  transition: opacity 1.2s ease;
+  animation: splashDrift 14s linear infinite alternate;
+}
+.splash.go .splash-wall { opacity: .45; }
+.splash-wall i {
+  display: block; aspect-ratio: 2 / 3; border-radius: .6vw;
+  background-size: cover; background-position: center;
+}
+.splash::after {   /* vignette */
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(circle at 50% 50%, rgba(0,0,0,.2) 0%, rgba(0,0,0,.92) 62%);
+}
+@keyframes splashDrift { from { translate: 0 0; } to { translate: -8vw 4vh; } }
+.splash-lock {
+  position: relative; z-index: 1; display: flex; align-items: center; gap: clamp(12px, 2vw, 22px);
+  transition: transform .5s cubic-bezier(.4,0,.2,1);
+}
+.splash.out .splash-lock { transform: scale(2.2); }
+.splash-icon {
+  width: clamp(56px, 9vw, 96px); height: clamp(56px, 9vw, 96px); flex: none;
+  transform: translateX(var(--shift, 0px)) scale(0);
+}
+.splash-ring { fill: none; stroke: var(--accent); stroke-width: 4; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; }
+.splash-play { fill: var(--accent); stroke: var(--accent); stroke-width: 4; stroke-linejoin: round; }
+.splash-word {
+  font-family: "Anton", Impact, "Arial Narrow Bold", sans-serif;
+  font-size: clamp(54px, 9.5vw, 104px); line-height: 1; letter-spacing: .05em;
+  color: var(--accent); clip-path: inset(0 100% 0 0);
+}
+.splash-word span { color: #fff; }
+.splash.go .splash-icon {
+  animation:
+    splashPop .45s cubic-bezier(.34,1.9,.64,1) .15s forwards,
+    splashShift .6s cubic-bezier(.6,0,.2,1) 1.15s forwards;
+}
+.splash.go .splash-ring { animation: splashRing .6s ease-out .45s forwards; }
+.splash.go .splash-word { animation: splashWipe .7s cubic-bezier(.4,0,.2,1) 1.65s forwards; }
+@keyframes splashPop { from { transform: translateX(var(--shift, 0px)) scale(0); } to { transform: translateX(var(--shift, 0px)) scale(1); } }
+@keyframes splashShift { from { transform: translateX(var(--shift, 0px)) scale(1); } to { transform: translateX(0) scale(1); } }
+@keyframes splashRing { to { stroke-dashoffset: 0; } }
+@keyframes splashWipe { to { clip-path: inset(0 0 0 0); } }
+@media (prefers-reduced-motion: reduce) {
+  .splash-wall { animation: none; }
+  .splash.go .splash-icon, .splash.go .splash-ring, .splash.go .splash-word { animation-duration: .01s; animation-delay: 0s; }
+}

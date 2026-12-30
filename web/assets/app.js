@@ -285,9 +285,9 @@
     view.appendChild(heroCarousel());
 
     var rows = [
+      { title: 'Recently Added', p: lists.recent(state.lang), pages: 2, recent: true },
       { title: 'New in ' + L + ' ' + state.year, p: lists.year(state.lang, state.year), pages: 3, main: true },
       { title: 'Trending in ' + L, p: lists.trending(state.lang), pages: 2 },
-      { title: 'Recently Added', p: lists.recent(state.lang), pages: 2 },
       { title: 'Staff Picks', p: lists.staff(state.lang), pages: 1 }
     ];
 
@@ -304,6 +304,8 @@
         skeletons(7).forEach(function (s) { strip.appendChild(s); });
         api(Object.assign({ page: 1, pages: r.pages }, r.p)).then(function (j) {
           strip.textContent = '';
+          splash.ready();
+          if (r.recent) splash.posters(j.movies);
           if (!j.movies.length) {
             if (r.main) strip.appendChild(errorBox('No movies in this list yet.'));
             else sec.remove();
@@ -313,6 +315,7 @@
           strip.appendChild(seeAllCard(listHref(r.p)));
         }).catch(function (e) {
           strip.textContent = '';
+          splash.ready();
           if (r.main) strip.appendChild(errorBox(e.message, run));
           else sec.remove();
         });
@@ -575,6 +578,61 @@
     }
   });
 
+  // ---------- Splash ----------
+  // Plays once when the page opens. The wall uses real posters saved from the last visit's Recently Added row.
+
+  var splash = (function () {
+    var root = document.getElementById('splash');
+    if (!root) return { ready: function () {}, posters: function () {} };
+    var MIN = 2800, MAX = 9000, started = Date.now(), isReady = false, gone = false;
+    var HUES = ['#5A1A26', '#1F3B4D', '#4A3419', '#2D1F4A', '#173D33', '#6B2A1F', '#3A2A2A', '#20304A'];
+    var saved = [];
+    try { saved = JSON.parse(load('splashPosters', '[]')) || []; } catch (e) { saved = []; }
+
+    var wall = document.getElementById('splashWall');
+    // Enough rows to cover tall phone screens too (the wall is 220% of the screen height)
+    var tileH = window.innerWidth * 1.6 / 12 * 1.5;
+    var rows = Math.min(40, Math.ceil(window.innerHeight * 2.2 / tileH) + 1);
+    for (var r = 0; r < rows; r++) for (var c = 0; c < 12; c++) {
+      var i = r * 12 + c, t = document.createElement('i');
+      if (saved.length) t.style.backgroundImage = 'url("' + saved[(i * 7 + r * 5) % saved.length].replace(/"/g, '%22') + '")';
+      else t.style.background = 'linear-gradient(160deg,' + HUES[(i * 7 + (i >> 2)) % 8] + ',' + HUES[(i * 3 + 1) % 8] + ' 70%,#000)';
+      wall.appendChild(t);
+    }
+
+    // Start with the icon in the middle of the screen, then it slides left as the name wipes in
+    var lock = document.getElementById('splashLock'), icon = document.getElementById('splashIcon');
+    function begin() {
+      icon.style.setProperty('--shift', (lock.offsetWidth / 2 - icon.offsetWidth / 2) + 'px');
+      root.classList.add('go');
+    }
+    if (document.fonts && document.fonts.load) {
+      Promise.race([document.fonts.load('100px Anton'), new Promise(function (r) { setTimeout(r, 600); })]).then(begin, begin);
+    } else begin();
+
+    function hide() {
+      if (gone) return;
+      gone = true;
+      root.classList.add('out');
+      setTimeout(function () { root.remove(); }, 600);
+    }
+    function ready() {
+      if (isReady) return;
+      isReady = true;
+      setTimeout(hide, Math.max(0, MIN - (Date.now() - started)));
+    }
+    setTimeout(hide, MAX);
+    root.addEventListener('click', ready);
+    return {
+      ready: ready,
+      posters: function (movies) {
+        var list = movies.map(function (m) { return m.poster; })
+          .filter(function (p) { return p && !/default-img/.test(p); }).slice(0, 36);
+        if (list.length >= 8) save('splashPosters', JSON.stringify(list));
+      }
+    };
+  })();
+
   // ---------- Router ----------
 
   function route() {
@@ -591,6 +649,7 @@
     else if (path === '/browse') { tab = 'browse'; renderBrowse(); }
     else if (path === '/search') { tab = 'search'; renderSearch(params.q); }
     else renderHome();
+    if (tab !== 'home') splash.ready();
 
     document.querySelectorAll('.tabs a').forEach(function (a) { a.classList.toggle('on', a.getAttribute('data-tab') === tab); });
   }
