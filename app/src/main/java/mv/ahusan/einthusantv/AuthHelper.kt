@@ -72,7 +72,9 @@ class AuthHelper(private val web: WebView) {
         load(ACCOUNT) {
             if (t != token) return@load
             handler.removeCallbacks(timeout)
-            callback(signedInByUrl())
+            val state = signedInByUrl()
+            if (state == true) CredentialStore.saveCookies(web.context)
+            callback(state)
         }
     }
 
@@ -80,7 +82,7 @@ class AuthHelper(private val web: WebView) {
         val t = ++token
         load(LOGIN) {
             if (t != token) return@load
-            if (signedInByUrl() == true) { callback(Result.Success); return@load }   // /login/ sent us away: already in
+            if (signedInByUrl() == true) { CredentialStore.saveCookies(web.context); callback(Result.Success); return@load }   // /login/ sent us away: already in
             val js = "($LOGIN_JS)(${JSONObject.quote(email)}, ${JSONObject.quote(password)})"
             web.evaluateJavascript(js) { raw ->
                 if (t != token) return@evaluateJavascript
@@ -114,7 +116,9 @@ class AuthHelper(private val web: WebView) {
         load(ACCOUNT) {
             if (t != token) return@load
             CookieManager.getInstance().flush()
-            callback(if (signedInByUrl() == true) Result.Success else Result.Unknown)
+            val ok = signedInByUrl() == true
+            if (ok) CredentialStore.saveCookies(web.context)
+            callback(if (ok) Result.Success else Result.Unknown)
         }
     }
 

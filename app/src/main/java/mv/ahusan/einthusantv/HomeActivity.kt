@@ -88,6 +88,7 @@ class HomeActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_home)
+        CredentialStore.restoreCookies(this)
 
         val prefs = getSharedPreferences("einthutv", MODE_PRIVATE)
         lang = prefs.getString("lang", "malayalam") ?: "malayalam"
@@ -141,8 +142,8 @@ class HomeActivity : Activity() {
             playSplash()
         } else {
             splash.visibility = View.GONE
-            if (!loginAskedThisRun) checkLogin()
         }
+        startupSignIn()
     }
 
     override fun onResume() {
@@ -260,6 +261,8 @@ class HomeActivity : Activity() {
         if (!::splash.isInitialized || splash.visibility != View.VISIBLE || splashHiding) return
         val wait = SPLASH_MIN_MS - (SystemClock.uptimeMillis() - splashStart)
         if (wait > 0) { splash.postDelayed({ hideSplash() }, wait); return }
+        // Keep the splash up while signing in (up to the splash's time limit)
+        if (signInBusy && SystemClock.uptimeMillis() - splashStart < SPLASH_MAX_MS) return
         splashHiding = true
         // Zoom towards the viewer and fade into Home
         val word = findViewById<View>(R.id.splashWord)
@@ -268,7 +271,7 @@ class HomeActivity : Activity() {
         splash.animate().alpha(0f).setStartDelay(150).setDuration(400).withEndAction {
             splash.visibility = View.GONE
             btnPlay.requestFocus()
-            if (!loginAskedThisRun) checkLogin()
+            maybePromptLogin()
         }.start()
     }
 
@@ -383,24 +386,47 @@ class HomeActivity : Activity() {
 
     // ---------- Sign in ----------
 
-    private fun checkLogin() {
+    // Sign-in state for this app start
+    private var signInBusy = false
+    private var needLogin = false
+    private var loginMessage: String? = null
+
+    /**
+     * Runs once per app start, while the splash shows: if signed out, signs in with the saved
+     * login; asks with the popup only when there is no saved login or it didn't work.
+     */
+    private fun startupSignIn() {
+        if (loginAskedThisRun) return
+        loginAskedThisRun = true
+        signInBusy = true
         auth.check { loggedIn ->
             if (isFinishing || isDestroyed) return@check
-            if (loggedIn != false || loginAskedThisRun) return@check
-            loginAskedThisRun = true
+            if (loggedIn != false) { signInDone(); return@check }
             val saved = CredentialStore.load(this)
-            if (saved == null) { showLoginDialog(); return@check }
-            // Signed out but we have the saved login: sign back in quietly
-            Toast.makeText(this, R.string.login_auto, Toast.LENGTH_SHORT).show()
+            if (saved == null) { needLogin = true; signInDone(); return@check }
             auth.login(saved.email, saved.password) { r ->
                 if (isFinishing || isDestroyed) return@login
                 when (r) {
-                    is AuthHelper.Result.Success -> Toast.makeText(this, R.string.login_done, Toast.LENGTH_SHORT).show()
-                    is AuthHelper.Result.Failed -> showLoginDialog(r.message)
-                    is AuthHelper.Result.Unknown -> showLoginDialog(getString(R.string.login_unknown))
+                    is AuthHelper.Result.Success -> if (splash.visibility != View.VISIBLE)
+                        Toast.makeText(this, R.string.login_done, Toast.LENGTH_SHORT).show()
+                    is AuthHelper.Result.Failed -> { needLogin = true; loginMessage = r.message }
+                    is AuthHelper.Result.Unknown -> { needLogin = true; loginMessage = getString(R.string.login_unknown) }
                 }
+                signInDone()
             }
         }
+    }
+
+    private fun signInDone() {
+        signInBusy = false
+        if (splash.visibility == View.VISIBLE) hideSplash() else maybePromptLogin()
+    }
+
+    private fun maybePromptLogin() {
+        if (!needLogin || signInBusy) return
+        needLogin = false
+        showLoginDialog(loginMessage)
+        loginMessage = null
     }
 
     private fun showLoginDialog(initialMessage: String? = null) {

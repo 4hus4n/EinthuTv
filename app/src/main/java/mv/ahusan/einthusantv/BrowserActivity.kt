@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.KeyEvent
+import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
@@ -58,7 +59,7 @@ class BrowserActivity : Activity() {
                 'html.__tvon,html.__tvon body{overflow:hidden!important;background:#000!important;}';
               document.head.appendChild(st);
 
-              var cur = null, adSent = false, kicks = 0, qualityClicks = 0;
+              var cur = null, adSent = false, kicks = 0;
               function bridge(fn, arg){ try { EinthuTvBridge[fn](arg); } catch(e) {} }
               function docs(){
                 var ds = [document];
@@ -116,21 +117,50 @@ class BrowserActivity : Activity() {
                 bridge('theater', false);
               }
               function textOf(el){ return (el.textContent || '').replace(/\s+/g,' ').trim(); }
-              function clickQuality(){
-                if (qualityClicks >= 2) return;
-                var els = [].slice.call(document.querySelectorAll('a,button,li,label,span,div'))
-                  .filter(function(e){ var t = textOf(e); return t.length < 40 && /(ultra high def|high definition)/i.test(t) && e.offsetParent !== null; });
-                if (!els.length) return;
-                var uhd = els.filter(function(e){ return /ultra/i.test(textOf(e)); });
-                var pick = (qualityClicks === 0 && uhd.length) ? uhd[uhd.length - 1]
-                         : els.filter(function(e){ return !/ultra/i.test(textOf(e)); }).pop() || els[els.length - 1];
-                qualityClicks++;
-                pick.click();
+
+              // ----- Quality options shown by the site (buttons, links or a select) -----
+              // Held = don't start playback yet: the app first lets the user pick a quality.
+              var held = true;
+              setTimeout(function(){ held = false; }, 45000);   // safety: never wait forever
+              var QRE = /(\b\d{3,4}\s*p\b|\b4k\b|\buhd\b|ultra\s*hd|ultra\s*high\s*def|full\s*hd|\bfhd\b|high\s*def|standard\s*def|^\s*(hd|sd|low|medium|high|auto)\s*$)/i;
+              function clickable(e){
+                if (/^(A|BUTTON|OPTION|LABEL)$/.test(e.tagName)) return true;
+                if (e.hasAttribute('onclick') || e.getAttribute('role') === 'button') return true;
+                if (e.closest('a,button')) return true;
+                try { return getComputedStyle(e).cursor === 'pointer'; } catch(x) { return false; }
               }
+              function isActive(e){
+                if (e.tagName === 'OPTION') return e.selected;
+                var n = e;
+                for (var k = 0; n && k < 3; k++, n = n.parentElement) {
+                  var c = (n.className && n.className.baseVal === undefined) ? String(n.className) : '';
+                  if (/\b(active|selected|current|checked|on)\b/i.test(c)) return true;
+                  if (n.getAttribute && (n.getAttribute('aria-selected') === 'true' || n.getAttribute('aria-checked') === 'true')) return true;
+                }
+                return false;
+              }
+              var qlist = [];
+              function scanQualities(){
+                var out = [], seen = {};
+                docs().forEach(function(d){
+                  d.querySelectorAll('a,button,li,label,span,div,option,p').forEach(function(e){
+                    var t = textOf(e);
+                    if (!t || t.length > 28 || !QRE.test(t)) return;
+                    for (var c = e.firstElementChild; c; c = c.nextElementSibling) { if (textOf(c) === t) return; }  // innermost only
+                    if (!clickable(e)) return;
+                    var key = t.toLowerCase();
+                    if (seen[key]) return;
+                    seen[key] = 1;
+                    out.push(e);
+                  });
+                });
+                qlist = out;
+                return out;
+              }
+
               function kick(){
-                if (kicks >= 20) return;
+                if (held || kicks >= 20) return;
                 kicks++;
-                clickQuality();
                 docs().forEach(function(d){
                   d.querySelectorAll('.vjs-big-play-button,.jw-display-icon-container,.plyr__control--overlaid,button[aria-label="Play"],.play-button,#play-button')
                     .forEach(function(b){ try { b.click(); } catch(e) {} });
@@ -165,7 +195,23 @@ class BrowserActivity : Activity() {
                   if (v && isFinite(v.duration)) v.currentTime = Math.max(0, Math.min(v.duration - 1, v.currentTime + s));
                 },
                 exit: exit,
-                seekTo: function(s){ var v = cur || main(); if (v) { try { v.currentTime = s; } catch(e) {} } }
+                seekTo: function(s){ var v = cur || main(); if (v) { try { v.currentTime = s; } catch(e) {} } },
+                hold: function(on){ held = !!on; if (!held) { kicks = 0; } },
+                qualities: function(){
+                  return JSON.stringify(scanQualities().map(function(e, i){ return {i: i, label: textOf(e), active: isActive(e)}; }));
+                },
+                pickQuality: function(i){
+                  var e = qlist[i];
+                  if (!e) return false;
+                  if (e.tagName === 'OPTION') {
+                    var sel = e.parentElement.closest('select') || e.parentElement;
+                    sel.value = e.value;
+                    sel.dispatchEvent(new Event('change', {bubbles: true}));
+                  } else {
+                    e.click();
+                  }
+                  return true;
+                }
               };
             })();
         """.trimIndent()
@@ -192,6 +238,14 @@ class BrowserActivity : Activity() {
     private lateinit var loadDesc: TextView
     private lateinit var loadStatus: TextView
     private lateinit var loadHelp: TextView
+    private lateinit var loadQualityBox: View
+    private lateinit var loadQualities: LinearLayout
+
+    // Quality choice
+    private data class Quality(val index: Int, val label: String, val active: Boolean)
+    private var qualityDone = false
+    private var qualityScan = 0
+    private var okLongInTheater = false
 
     private var customView: View? = null
     private var customCallback: WebChromeClient.CustomViewCallback? = null
@@ -276,6 +330,8 @@ class BrowserActivity : Activity() {
         loadDesc = findViewById(R.id.loadDesc)
         loadStatus = findViewById(R.id.loadStatus)
         loadHelp = findViewById(R.id.loadHelp)
+        loadQualityBox = findViewById(R.id.loadQualityBox)
+        loadQualities = findViewById(R.id.loadQualities)
 
         // Movie info passed from the app's cards
         movieTitle = intent.getStringExtra(EXTRA_TITLE)
@@ -353,6 +409,8 @@ class BrowserActivity : Activity() {
                     pollHandler.removeCallbacks(progressTask)
                     pollHandler.postDelayed(progressTask, 3000)
                     webView.evaluateJavascript(THEATER_JS, null)
+                    // First visit: offer the site's qualities. After a choice (which may reload the page): just play.
+                    if (qualityDone) holdPlayback(false) else scanQualities()
                     if (loading) {
                         loadStatus.text = getString(R.string.load_starting)
                         if (loadTitle.text.isNullOrBlank()) loadTitle.text = cleanTitle(view.title)
@@ -445,8 +503,8 @@ class BrowserActivity : Activity() {
         loadStatus.text = getString(R.string.load_opening)
         loadHelp.visibility = View.GONE
         loadHandler.removeCallbacksAndMessages(null)
-        loadHandler.postDelayed({ if (loading) loadStatus.text = getString(R.string.load_buffering) }, 9000)
-        loadHandler.postDelayed({ if (loading) loadHelp.visibility = View.VISIBLE }, 15000)
+        loadHandler.postDelayed({ if (loading && loadQualityBox.visibility != View.VISIBLE) loadStatus.text = getString(R.string.load_buffering) }, 9000)
+        loadHandler.postDelayed({ if (loading && loadQualityBox.visibility != View.VISIBLE) loadHelp.visibility = View.VISIBLE }, 15000)
     }
 
     private fun hideLoading() {
@@ -511,6 +569,92 @@ class BrowserActivity : Activity() {
                 playerProgress.secondaryProgress = ((b / d) * 1000).toInt()
                 playerTime.text = getString(R.string.player_time, fmt(t), fmt(d))
             }
+        }
+    }
+
+    // ---------- Quality ----------
+
+    private fun holdPlayback(on: Boolean) {
+        webView.evaluateJavascript("window.__tv && window.__tv.hold($on)", null)
+    }
+
+    private fun readQualities(cb: (List<Quality>) -> Unit) {
+        webView.evaluateJavascript("window.__tv ? window.__tv.qualities() : null") { raw ->
+            val json = try { JSONTokener(raw ?: "null").nextValue() as? String } catch (e: Exception) { null }
+            val list = try {
+                val a = org.json.JSONArray(json ?: "[]")
+                (0 until a.length()).map { i ->
+                    val o = a.getJSONObject(i)
+                    Quality(o.optInt("i"), o.optString("label"), o.optBoolean("active"))
+                }
+            } catch (e: Exception) { emptyList() }
+            cb(list)
+        }
+    }
+
+    /** Looks for the site's quality options for a few seconds after the movie page loads. */
+    private fun scanQualities(attempt: Int = 0, token: Int = ++qualityScan) {
+        if (token != qualityScan) return
+        readQualities { list ->
+            if (token != qualityScan || isFinishing) return@readQualities
+            when {
+                list.size >= 2 -> onQualitiesFound(list)
+                attempt < 10 -> pollHandler.postDelayed({ scanQualities(attempt + 1, token) }, 800)
+                else -> { qualityDone = true; holdPlayback(false) }   // single quality: just play
+            }
+        }
+    }
+
+    private fun onQualitiesFound(list: List<Quality>) {
+        val pref = getSharedPreferences("einthutv", MODE_PRIVATE).getString("quality_pref", null)
+        val match = list.firstOrNull { pref != null && it.label.equals(pref, ignoreCase = true) }
+        if (match != null || !loading) {
+            pickQuality(match ?: list.firstOrNull { it.active } ?: list.first(), remember = false)
+            if (match != null && loading) loadStatus.text = getString(R.string.quality_auto, match.label)
+            return
+        }
+        // Ask: buttons on the loading screen
+        loadQualities.removeAllViews()
+        var focus: View? = null
+        list.forEach { q ->
+            val b = LayoutInflater.from(this).inflate(R.layout.item_lang_button, loadQualities, false) as Button
+            b.text = if (q.active) "${q.label}  ✓" else q.label
+            b.setOnClickListener { pickQuality(q, remember = true) }
+            loadQualities.addView(b)
+            if (focus == null || q.active) focus = b
+        }
+        loadStatus.text = getString(R.string.quality_pick_status)
+        loadHelp.visibility = View.GONE
+        loadQualityBox.visibility = View.VISIBLE
+        focus?.requestFocus()
+    }
+
+    private fun pickQuality(q: Quality, remember: Boolean) {
+        if (remember) getSharedPreferences("einthutv", MODE_PRIVATE).edit().putString("quality_pref", q.label).apply()
+        qualityDone = true
+        loadQualityBox.visibility = View.GONE
+        if (loading) loadStatus.text = getString(R.string.load_starting)
+        val pick = if (q.active) "" else "window.__tv.pickQuality(${q.index});"
+        webView.evaluateJavascript("if (window.__tv) { $pick window.__tv.hold(false); }", null)
+    }
+
+    /** While watching: MENU or holding OK opens the quality list. Switching keeps your place. */
+    private fun showQualityDialog() {
+        readQualities { list ->
+            if (isFinishing) return@readQualities
+            if (list.size < 2) { toast(getString(R.string.quality_only_one)); return@readQualities }
+            val labels = list.map { if (it.active) "${it.label}   ✓" else it.label }.toTypedArray()
+            android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle(R.string.quality_title)
+                .setItems(labels) { _, which ->
+                    val q = list[which]
+                    if (q.active) return@setItems
+                    getSharedPreferences("einthutv", MODE_PRIVATE).edit().putString("quality_pref", q.label).apply()
+                    if (lastPos > 30) { resumeAt = lastPos.toLong(); resumeApplied = false }
+                    toast(getString(R.string.quality_switching, q.label))
+                    webView.evaluateJavascript("window.__tv && window.__tv.pickQuality(${q.index})", null)
+                }
+                .show()
         }
     }
 
@@ -627,6 +771,7 @@ class BrowserActivity : Activity() {
 
         // Loading screen: OK shows the page once the "taking a while" help is visible
         if (loading && code != KeyEvent.KEYCODE_BACK) {
+            if (loadQualityBox.visibility == View.VISIBLE) return super.dispatchKeyEvent(event)
             if (isOk(code) && event.action == KeyEvent.ACTION_UP && loadHelp.visibility == View.VISIBLE) {
                 hideLoading()
             }
@@ -638,7 +783,19 @@ class BrowserActivity : Activity() {
             val down = event.action == KeyEvent.ACTION_DOWN
             val up = event.action == KeyEvent.ACTION_UP
             when {
-                isOk(code) || code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
+                isOk(code) -> {
+                    if (down && event.repeatCount > 0 && !okLongInTheater && event.eventTime - event.downTime >= 800) {
+                        okLongInTheater = true
+                        showQualityDialog()
+                    }
+                    if (up) { if (okLongInTheater) okLongInTheater = false else togglePlay() }
+                    return true
+                }
+                code == KeyEvent.KEYCODE_MENU || code == KeyEvent.KEYCODE_INFO -> {
+                    if (up) showQualityDialog()
+                    return true
+                }
+                code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
                     code == KeyEvent.KEYCODE_MEDIA_PLAY || code == KeyEvent.KEYCODE_MEDIA_PAUSE -> {
                     if (up) togglePlay()
                     return true
@@ -651,8 +808,7 @@ class BrowserActivity : Activity() {
                     if (down) seekBy(if (event.repeatCount >= 3) 30 else 10)
                     return true
                 }
-                code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN ||
-                    code == KeyEvent.KEYCODE_MENU || code == KeyEvent.KEYCODE_INFO -> {
+                code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN -> {
                     if (up) { showOverlay(); pollState() }
                     return true
                 }

@@ -23,7 +23,7 @@
     <string name="blocked_redirect">Blocked a redirect to another site</string>
     <string name="press_back_again">Press BACK again to go home</string>
     <string name="player_time">%1$s / %2$s</string>
-    <string name="player_help">◀ ▶ seek   ·   OK pause   ·   BACK page</string>
+    <string name="player_help">◀ ▶ seek   ·   OK pause   ·   MENU or hold OK: quality   ·   BACK exit</string>
     <string name="home_button">⌂  Home</string>
     <string name="prev">‹  Prev</string>
     <string name="next">Next  ›</string>
@@ -101,4 +101,10 @@
     <string name="search_row">%1$s · %2$d</string>
     <string name="subtitle">South Asian films on your TV</string>
     <string name="credit">crafted by clickandcraft in Milandhoo</string>
+    <string name="quality_choose">CHOOSE QUALITY</string>
+    <string name="quality_pick_status">Choose a quality to start</string>
+    <string name="quality_auto">Quality: %1$s  ·  press MENU while watching to change</string>
+    <string name="quality_title">Quality</string>
+    <string name="quality_only_one">This movie has only one quality</string>
+    <string name="quality_switching">Switching to %1$s…</string>
 </resources>

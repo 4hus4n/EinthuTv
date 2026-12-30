@@ -1,6 +1,7 @@
 package mv.ahusan.einthusantv
 
 import android.content.Context
+import android.webkit.CookieManager
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -43,6 +44,40 @@ object CredentialStore {
     /** Keeps the email, forgets the password. */
     fun forgetPassword(ctx: Context) {
         prefs(ctx).edit().remove("pass_enc").apply()
+    }
+
+    // ---------- Sign-in cookies ----------
+    // Android drops a site's session cookies when the app closes, which signs you out of
+    // einthusan.tv every time. After a confirmed sign-in we keep a (encrypted) copy and put
+    // it back when the app opens, so you stay signed in.
+
+    private const val SITE = "https://einthusan.tv"
+
+    /** Call only when signed in is confirmed. */
+    fun saveCookies(ctx: Context) {
+        val c = CookieManager.getInstance().getCookie(SITE) ?: return
+        if (!c.contains("=")) return
+        val enc = try { encrypt(c) } catch (e: Exception) { return }
+        prefs(ctx).edit().putString("cookies_enc", enc).apply()
+    }
+
+    /** Puts the saved sign-in back if this app start has lost it. */
+    fun restoreCookies(ctx: Context) {
+        val enc = prefs(ctx).getString("cookies_enc", null) ?: return
+        val saved = try { decrypt(enc) } catch (e: Exception) { return }
+        val cm = CookieManager.getInstance()
+        cm.setAcceptCookie(true)
+        val now = cm.getCookie(SITE) ?: ""
+        val have = now.split(";").map { it.trim().substringBefore('=') }.toSet()
+        saved.split(";").map { it.trim() }.filter { it.contains('=') }.forEach { pair ->
+            val name = pair.substringBefore('=')
+            if (name !in have) cm.setCookie(SITE, "$pair; Path=/; Max-Age=31536000; Secure")
+        }
+        cm.flush()
+    }
+
+    fun clearCookies(ctx: Context) {
+        prefs(ctx).edit().remove("cookies_enc").apply()
     }
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
