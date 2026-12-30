@@ -382,7 +382,7 @@
         el('div', { class: 'row-head' }, [el('h2', { text: title })]),
         el('div', { class: 'chips' }, items.map(function (it) {
           return el('a', { class: 'chip' + (it.ext ? ' ext' : ''), href: it.href, text: it.label,
-            target: it.ext ? '_blank' : null, rel: it.ext ? 'noopener' : null });
+          });
         }))
       ]));
     }
@@ -512,7 +512,7 @@
         return;
       }
       j.versions.forEach(function (v) {
-        box.appendChild(el('a', { class: 'lang-btn', href: v.url, target: '_blank', rel: 'noopener',
+        box.appendChild(el('a', { class: 'lang-btn', href: v.url,
           title: v.title, onclick: function () { setTimeout(closeSheet, 300); } }, [
           '▶ ' + cap(v.lang),
           v.title && v.title.toLowerCase() !== m.title.toLowerCase() ? el('small', { text: v.title }) : null
@@ -533,6 +533,8 @@
   }
 
   sheet.addEventListener('click', function (e) { if (e.target.closest('[data-close]')) closeSheet(); });
+  // Back from Einthusan: the browser may restore this page as it was, with the card still open
+  window.addEventListener('pageshow', function (e) { if (e.persisted) closeSheet(); });
   document.getElementById('sheetWatch').addEventListener('click', function () { setTimeout(closeSheet, 300); });
   document.getElementById('sheetUhd').addEventListener('click', function () { setTimeout(closeSheet, 300); });
 
@@ -583,7 +585,14 @@
 
   var splash = (function () {
     var root = document.getElementById('splash');
-    if (!root) return { ready: function () {}, posters: function () {} };
+    // Coming back from Einthusan with Back (or changing pages in the same visit): no splash again
+    var seen = false;
+    try { seen = sessionStorage.getItem('einthutv.splashSeen') === '1'; sessionStorage.setItem('einthutv.splashSeen', '1'); } catch (e) {}
+    if (root && seen) { root.remove(); root = null; }
+    if (!root) return { ready: function () {}, posters: function (movies) {
+      var list = movies.map(function (m) { return m.poster; }).filter(function (p) { return p && !/default-img/.test(p); }).slice(0, 36);
+      if (list.length >= 8) save('splashPosters', JSON.stringify(list));
+    } };
     var MIN = 2800, MAX = 9000, started = Date.now(), isReady = false, gone = false;
     var HUES = ['#5A1A26', '#1F3B4D', '#4A3419', '#2D1F4A', '#173D33', '#6B2A1F', '#3A2A2A', '#20304A'];
     var saved = [];
